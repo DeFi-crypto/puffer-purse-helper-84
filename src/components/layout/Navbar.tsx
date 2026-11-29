@@ -82,7 +82,7 @@ const Navbar = () => {
             rel="noopener"
             className="text-primary hover:text-primary/80 transition-colors"
           >
-            Partner with Us
+            Partner With Us
           </a>
           <button type="button" onClick={startCheckout} disabled={isCheckingOut} className="btn-primary disabled:cursor-wait disabled:opacity-70">
             {isCheckingOut ? 'Opening checkout…' : 'Pre-Order Now'}
@@ -153,7 +153,7 @@ const Navbar = () => {
                   className="text-primary hover:text-primary/80 transition-colors py-2"
                   onClick={() => setIsMobileMenuOpen(false)}
                 >
-                  Partner with Us
+                  Partner With Us
                 </a>
                 <button
                   type="button"
