@@ -11,6 +11,7 @@ import Unsubscribe from "./pages/Unsubscribe";
 import About from "./pages/About";
 import Founder from "./pages/Founder";
 import { hasFounder } from "./lib/site";
+import CreatorRef from "./components/CreatorRef";
 
 const queryClient = new QueryClient();
 
@@ -36,6 +37,7 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
+        <CreatorRef />
         <AppRoutes />
       </BrowserRouter>
     </TooltipProvider>

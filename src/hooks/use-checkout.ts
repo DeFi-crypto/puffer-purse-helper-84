@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
+import { readRef } from '@/lib/creator-ref';
 
 export const useCheckout = () => {
   const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -9,7 +10,8 @@ export const useCheckout = () => {
     try {
       setIsCheckingOut(true);
       const { data, error } = await supabase.functions.invoke('create-checkout', {
-        body: { accepted_terms: true },
+        // `ref` is the creator whose link brought this visitor here, if any (src/lib/creator-ref.ts).
+        body: { accepted_terms: true, ref: readRef() },
       });
       if (error) throw new Error(error.message || 'Failed to start checkout');
       if (!data?.url) throw new Error('No checkout URL returned');

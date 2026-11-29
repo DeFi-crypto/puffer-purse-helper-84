@@ -77,3 +77,19 @@ The canonical domain is **https://minnyapparel.com**. Everything SEO-related is 
 - `FOUNDER`: fill in the name, bio, headshot and profiles to switch on the `/founder` page, the founder sentence on `/about`, and the Person markup. Nothing founder-related is published while the name is empty.
 
 `vite build` prerenders every page to static HTML (`scripts/prerender-plugin.ts`) with its own title, canonical tag and JSON-LD, and writes `sitemap.xml` and a real `404.html`. `public/_redirects` sends `minnyapparel.netlify.app` to the real domain and has no catch-all, so unknown URLs return a true 404.
+
+## Creator links
+
+A creator's link is `minnyapparel.com/<their link name>`. Creators are added in the Mailer (Creators) or apply at
+partner.minnyapparel.com, so these are not pages in this repo:
+
+- `netlify/edge-functions/creator-link.ts` answers every one-word path. If the word is an active creator's link name it
+  redirects to `/?ref=<name>` with a 30-day `minny_ref` cookie; anything else falls through to the normal page or the 404.
+  Its `RESERVED` list (words that are or could become real pages) must match `RESERVED_SLUGS` in the Mailer repo.
+- `src/lib/creator-ref.ts` remembers the creator in the browser, `src/components/CreatorRef.tsx` confirms the link worked
+  with a toast, and `src/hooks/use-checkout.ts` sends the creator to `create-checkout` as `ref`.
+- `src/pages/NotFound.tsx` does the same lookup in the browser as a fallback (local dev, or if the edge function is skipped).
+  To try a creator link locally, open `/?ref=<name>`.
+- `supabase/functions/create-checkout` writes the creator into the Stripe session, `stripe-webhook` saves the paid order
+  and the commission (`record_order`), and `affiliate-admin` does the Stripe work for the Mailer (creator discount codes,
+  Stripe Connect, payouts). The tables and the rules are described in the Mailer repo's `ARCHITECTURE.md`, "Creator program".

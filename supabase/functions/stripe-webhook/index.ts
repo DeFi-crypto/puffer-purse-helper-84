@@ -137,6 +137,73 @@ async function sendEmail(to, subject, html, unsub) {
     console.error('Resend request failed:', e);
   }
 }
+// ---------------------------------------------------------------------------
+// Orders and creator commissions (Mailer → Creators)
+// ---------------------------------------------------------------------------
+// Test hook: lets a local run point at a fake Stripe. Never set in production.
+const STRIPE_API = Deno.env.get('STRIPE_API_BASE') || 'https://api.stripe.com';
+// Pinned so the shapes read below don't change with the account's default API version.
+const STRIPE_VERSION = '2024-06-20';
+
+async function stripeGet(key, path) {
+  const res = await fetch(`${STRIPE_API}/v1/${path}`, {
+    headers: {
+      Authorization: `Bearer ${key}`,
+      'Stripe-Version': STRIPE_VERSION
+    },
+    signal: AbortSignal.timeout(8000)
+  });
+  return res.ok ? await res.json() : null;
+}
+/**
+ * Saves the paid order and credits the creator who brought it in (the record_order database function
+ * decides who that is: their discount code, the creator code typed at checkout, or their link, in that
+ * order). Saving twice is harmless. Never throws: a problem here must not make Stripe re-send the event,
+ * because the customer's confirmation email has already gone out. Anything missed is picked up by
+ * "Sync with Stripe" on the Mailer's Creators page.
+ */
+async function recordOrder(session) {
+  try {
+    if (session.payment_status === 'unpaid') return;
+    const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
+    // The event doesn't say which promotion code was used. Ask Stripe, but only when a discount was applied.
+    let promoId = null;
+    let promoCode = null;
+    if (stripeKey && (session.total_details?.amount_discount ?? 0) > 0) {
+      try {
+        const full = await stripeGet(stripeKey, `checkout/sessions/${session.id}?expand[]=total_details.breakdown`);
+        const used = full?.total_details?.breakdown?.discounts?.[0]?.discount?.promotion_code;
+        promoId = typeof used === 'string' ? used : used?.id ?? null;
+        if (promoId) promoCode = (await stripeGet(stripeKey, `promotion_codes/${promoId}`))?.code ?? null;
+      } catch (e) {
+        console.warn('Could not read the promotion code for', session.id, e);
+      }
+    }
+    const typed = (session.custom_fields ?? []).find((f)=>f?.key === 'creatorcode')?.text?.value ?? null;
+    const linked = session.metadata?.affiliate_id;
+    const supabaseAdmin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+    const { data, error } = await supabaseAdmin.rpc('record_order', {
+      p_session: session.id,
+      p_payment_intent: typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? null,
+      p_email: session.customer_details?.email || session.customer_email || null,
+      p_name: session.customer_details?.name ?? null,
+      p_subtotal: session.amount_subtotal ?? 0,
+      p_discount: session.total_details?.amount_discount ?? 0,
+      p_total: session.amount_total ?? 0,
+      p_currency: session.currency ?? 'usd',
+      p_link_affiliate: typeof linked === 'string' && /^[0-9a-f-]{36}$/i.test(linked) ? linked : null,
+      p_typed_code: typeof typed === 'string' ? typed : null,
+      p_promo_id: promoId,
+      p_promo_code: promoCode,
+      p_livemode: session.livemode !== false,
+      p_created: new Date((session.created ?? Math.floor(Date.now() / 1000)) * 1000).toISOString()
+    });
+    if (error) console.error('record_order failed for', session.id, error.message);
+    else console.log('Order recorded:', JSON.stringify(data));
+  } catch (e) {
+    console.error('Could not record the order for', session?.id, e);
+  }
+}
 serve(async (req)=>{
   const webhookSecret = Deno.env.get('STRIPE_WEBHOOK_SECRET');
   if (!webhookSecret) {
@@ -212,6 +279,8 @@ serve(async (req)=>{
         } else {
           console.warn('checkout.session.completed had no email');
         }
+        // After the customer's email: nothing in here can fail the webhook or delay the confirmation.
+        await recordOrder(session);
       }
     }
     return new Response(JSON.stringify({
