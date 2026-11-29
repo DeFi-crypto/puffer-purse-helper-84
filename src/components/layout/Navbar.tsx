@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Menu, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCheckout } from '@/hooks/use-checkout';
+import { PARTNER_URL } from '@/lib/site';
 
 const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -75,11 +76,13 @@ const Navbar = () => {
           >
             FAQ
           </a>
-          <a 
-            href="#newsletter" 
+          <a
+            href={PARTNER_URL}
+            target="_blank"
+            rel="noopener"
             className="text-primary hover:text-primary/80 transition-colors"
           >
-            Updates
+            Partner with Us
           </a>
           <button type="button" onClick={startCheckout} disabled={isCheckingOut} className="btn-primary disabled:cursor-wait disabled:opacity-70">
             {isCheckingOut ? 'Opening checkout…' : 'Pre-Order Now'}
@@ -142,6 +145,15 @@ const Navbar = () => {
                   onClick={() => setIsMobileMenuOpen(false)}
                 >
                   Updates
+                </a>
+                <a
+                  href={PARTNER_URL}
+                  target="_blank"
+                  rel="noopener"
+                  className="text-primary hover:text-primary/80 transition-colors py-2"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                >
+                  Partner with Us
                 </a>
                 <button
                   type="button"

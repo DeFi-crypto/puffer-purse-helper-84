@@ -8,6 +8,8 @@ export const COMPANY_NAME = 'Minny Apparel';
 export const LEGAL_NAME = 'MinnyApparel Inc.';
 export const PRODUCT_NAME = 'Minny';
 export const CONTACT_EMAIL = 'contact@minnyapparel.com';
+/** The creator program's own site (apply, sign in, creator dashboard). Lives in the Mailer repo. */
+export const PARTNER_URL = 'https://partner.minnyapparel.com';
 export const LOGO_PATH = '/lovable-uploads/9575f4c8-b4b8-46cc-9487-939b865fc223.png';
 export const OG_IMAGE_PATH = '/minny-product-og.png';
 

@@ -2,6 +2,7 @@
 import React from 'react';
 import { Instagram } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { PARTNER_URL } from '@/lib/site';
 
 const TikTokIcon = () => (
   <svg
@@ -55,6 +56,7 @@ const Footer = () => {
               <li><a href="#features" className="inline-block py-1.5 text-gray-300 hover:text-primary transition-colors">Features</a></li>
               <li><a href="#use-cases" className="inline-block py-1.5 text-gray-300 hover:text-primary transition-colors">Nights Out</a></li>
               <li><a href="#newsletter" className="inline-block py-1.5 text-gray-300 hover:text-primary transition-colors">Updates</a></li>
+              <li><a href={PARTNER_URL} target="_blank" rel="noopener" className="inline-block py-1.5 text-gray-300 hover:text-primary transition-colors">Partner with Us</a></li>
               <li><Link to="/about" className="inline-block py-1.5 text-gray-300 hover:text-primary transition-colors">About Minny Apparel</Link></li>
               <li><Link to="/founder" className="inline-block py-1.5 text-gray-300 hover:text-primary transition-colors">Founder</Link></li>
               <li><Link to="/terms" className="inline-block py-1.5 text-gray-300 hover:text-primary transition-colors">Pre-Order Terms</Link></li>
