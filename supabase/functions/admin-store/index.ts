@@ -7,6 +7,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 // POST { action: "list" }
 // POST { action: "create", code, percentOff? | amountOffCents?, maxRedemptions?, expiresAt? (unix seconds) }
 // POST { action: "set_active", id, active }
+// POST { action: "order_locations", ids: ["cs_..."] } -> city/state/ZIP each order ships to
 
 // Deployed by the storefront repo's GitHub Action on push to main.
 // Pinned so the request/response shapes below don't change with the account's default API version.
@@ -130,6 +131,28 @@ serve(async (req) => {
         return json({ error: p.data?.error?.message || "Stripe refused the code" }, 502);
       }
       return json({ coupon: shape(p.data) });
+    }
+
+    // Where paid orders ship: city, state and ZIP of each checkout session (the street address is not returned).
+    if (body.action === "order_locations") {
+      const ids = (Array.isArray(body.ids) ? body.ids : []).filter((id): id is string => typeof id === "string" && /^cs_[A-Za-z0-9_]+$/.test(id)).slice(0, 50);
+      const locations = [];
+      for (const id of ids) {
+        const r = await stripe(stripeKey, "GET", `checkout/sessions/${id}`);
+        if (!r.ok) {
+          console.error("order_locations: could not read", id, r.data?.error?.message);
+          continue; // left out, so the dashboard asks again next time
+        }
+        const a = r.data.shipping_details?.address ?? r.data.customer_details?.address ?? null;
+        locations.push({
+          id,
+          city: a?.city ?? null,
+          state: a?.state ?? null,
+          postal: a?.postal_code ?? null,
+          country: a?.country ?? null,
+        });
+      }
+      return json({ locations });
     }
 
     if (body.action === "set_active") {
