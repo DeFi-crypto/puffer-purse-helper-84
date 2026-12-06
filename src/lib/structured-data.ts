@@ -51,7 +51,7 @@ const website = () => ({
   inLanguage: 'en-US',
 });
 
-const product = (priceCents: number) => ({
+const product = () => ({
   '@type': 'Product',
   '@id': PRODUCT_ID,
   name: 'Minny Convertible Purse-to-Puffer Jacket',
@@ -61,16 +61,8 @@ const product = (priceCents: number) => ({
   category: 'Apparel & Accessories > Clothing > Outerwear > Coats & Jackets',
   brand: { '@type': 'Brand', name: PRODUCT_NAME },
   manufacturer: { '@id': ORG_ID },
-  offers: {
-    '@type': 'Offer',
-    url: `${SITE_URL}/`,
-    price: (priceCents / 100).toFixed(2),
-    priceCurrency: 'USD',
-    availability: 'https://schema.org/PreOrder',
-    itemCondition: 'https://schema.org/NewCondition',
-    seller: { '@id': ORG_ID },
-    eligibleRegion: { '@type': 'Country', name: 'US' },
-  },
+  // No `offers` while the jacket itself is not on sale: the only thing sold here is a $5 reservation,
+  // and marking that up as the product's price would put a false price in search results.
 });
 
 const faqPage = () => ({
@@ -84,7 +76,7 @@ const faqPage = () => ({
 });
 
 /** The JSON-LD graph for one page, or null for pages that should carry none. */
-export const buildStructuredData = (path: string, priceCents: number): object | null => {
+export const buildStructuredData = (path: string): object | null => {
   const meta = getPageMeta(path);
   if (!meta.index) return null;
 
@@ -102,7 +94,7 @@ export const buildStructuredData = (path: string, priceCents: number): object | 
   const graph: object[] = [organization(), website()];
   if (hasFounder()) graph.push(person());
 
-  if (path === '/') graph.push(webPage('WebPage', { about: { '@id': PRODUCT_ID } }), product(priceCents), faqPage());
+  if (path === '/') graph.push(webPage('WebPage', { about: { '@id': PRODUCT_ID } }), product(), faqPage());
   else if (path === '/about') graph.push(webPage('AboutPage', { mainEntity: { '@id': ORG_ID } }));
   else if (path === '/founder') graph.push(webPage('ProfilePage', { mainEntity: { '@id': PERSON_ID } }));
   else graph.push(webPage('WebPage'));

@@ -39,10 +39,10 @@ const Newsletter = () => {
       <div className="container-custom max-w-4xl relative z-10">
         <AnimatedSection>
           <div className="glass-panel p-6 md:p-10 rounded-2xl text-center border border-white/5">
-            <div className="tag mb-3 inline-block">Stay Updated</div>
-            <h2 className="font-display text-3xl sm:text-4xl mb-3 text-foreground">Be The First To Know</h2>
+            <div className="tag mb-3 inline-block">The List</div>
+            <h2 className="font-display text-3xl sm:text-4xl mb-3 text-foreground">Don't Get Left In The Cold</h2>
             <p className="text-muted-foreground max-w-xl mx-auto mb-5 text-sm sm:text-base">
-              Drops, behind-the-scenes, and first access before anyone else. Plus your own code for 10% off. No spam.
+              Get the Kickstarter launch date, drops and behind-the-scenes before anyone else. No spam, just the good stuff.
             </p>
 
             {!isSubscribed ? (
@@ -52,7 +52,7 @@ const Newsletter = () => {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Email for 10% off"
+                    placeholder="Email me when it drops"
                     aria-label="Email address"
                     autoComplete="email"
                     required
@@ -72,7 +72,7 @@ const Newsletter = () => {
             ) : (
               <div className="flex items-center justify-center space-x-2 text-primary">
                 <Send className="h-5 w-5" />
-                <span>Thank you for subscribing! Your 10% off code is in your inbox.</span>
+                <span>You're on the list. We'll email you the second it drops.</span>
               </div>
             )}
 

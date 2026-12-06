@@ -148,10 +148,8 @@ export function welcomeFrom(creator: CreatorInfo): void {
   }
   const who = creator.name || 'A Minny creator';
   toast.success(creator.name ? `You're here from ${creator.name}'s link` : "You're here from a creator's link", {
-    description:
-      creator.discountPercent > 0
-        ? `${creator.discountPercent}% off is added at checkout automatically.`
-        : `${who} gets credit when you pre-order.`,
+    // The $5 reservation takes no discounts, so a creator's customer discount is not mentioned here.
+    description: `${who} gets credit when you reserve.`,
     duration: 6000,
   });
 }

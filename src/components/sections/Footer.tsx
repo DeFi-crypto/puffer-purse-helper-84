@@ -59,7 +59,7 @@ const Footer = () => {
               <li><a href={PARTNER_URL} target="_blank" rel="noopener" className="inline-block py-1.5 text-gray-300 hover:text-primary transition-colors">Partner With Us</a></li>
               <li><Link to="/about" className="inline-block py-1.5 text-gray-300 hover:text-primary transition-colors">About Minny Apparel</Link></li>
               <li><Link to="/founder" className="inline-block py-1.5 text-gray-300 hover:text-primary transition-colors">Founder</Link></li>
-              <li><Link to="/terms" className="inline-block py-1.5 text-gray-300 hover:text-primary transition-colors">Pre-Order Terms</Link></li>
+              <li><Link to="/terms" className="inline-block py-1.5 text-gray-300 hover:text-primary transition-colors">Reservation Terms</Link></li>
             </ul>
           </div>
           

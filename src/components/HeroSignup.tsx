@@ -33,7 +33,7 @@ const HeroSignup = () => {
         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-black">
           <Check className="h-3.5 w-3.5" strokeWidth={3} />
         </span>
-        You're in. Your 10% off code is on its way to your inbox.
+        You're in. We'll email you the second it drops.
       </div>
     );
   }
@@ -48,7 +48,7 @@ const HeroSignup = () => {
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="Email for 10% off"
+          placeholder="Email me when it drops"
           autoComplete="email"
           disabled={busy}
           className="min-w-0 flex-1 bg-transparent pl-4 pr-3 h-10 sm:h-11 text-base text-white placeholder:text-white/50 outline-none"

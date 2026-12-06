@@ -53,7 +53,6 @@ export const prerender = (): Plugin => {
 
       const server = await import(pathToFileURL(path.join(serverDir, 'entry-server.js')).href);
       const pages: PageMeta[] = server.PAGES;
-      const priceCents: number = await server.getPriceCents();
       const template = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
 
       const renderPage = (meta: PageMeta, routePath: string, canonical: string | null) => {
@@ -74,15 +73,12 @@ export const prerender = (): Plugin => {
           html = setTag(html, /\s*<link rel="canonical"[^>]*>/, '');
           html = setTag(html, /\s*<meta property="og:url"[^>]*>/, '');
         }
-        const data = canonical ? server.buildStructuredData(meta.path, priceCents) : null;
+        const data = canonical ? server.buildStructuredData(meta.path) : null;
         if (data) {
           const json = JSON.stringify(data).replace(/</g, '\\u003c');
           html = html.replace('</head>', `  <script type="application/ld+json">${json}</script>\n  </head>`);
         }
-        // The page HTML carries the live price and the app starts from the same number, so the
-        // price never changes after load and agents that don't run scripts read the right one.
-        html = html.replace('</head>', `  <script>window.__MINNY_PRICE_CENTS__=${priceCents}</script>\n  </head>`);
-        return setTag(html, /<div id="root"><\/div>/, `<div id="root">${server.render(routePath, priceCents)}</div>`);
+        return setTag(html, /<div id="root"><\/div>/, `<div id="root">${server.render(routePath)}</div>`);
       };
 
       for (const meta of pages) {
@@ -106,14 +102,8 @@ export const prerender = (): Plugin => {
         `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
       );
 
-      // llms.txt is what AI agents read first: give it the same live price.
-      const llmsPath = path.join(outDir, 'llms.txt');
-      const llms = fs.readFileSync(llmsPath, 'utf8');
-      if (!llms.includes('{{PRICE}}')) throw new Error('prerender: {{PRICE}} not found in public/llms.txt');
-      fs.writeFileSync(llmsPath, llms.replaceAll('{{PRICE}}', `$${(priceCents / 100).toFixed(2)}`));
-
       fs.rmSync(serverDir, { recursive: true, force: true });
-      console.log(`prerendered ${pages.length} pages + 404.html + sitemap.xml (price ${priceCents}¢)`);
+      console.log(`prerendered ${pages.length} pages + 404.html + sitemap.xml`);
     },
   };
 };

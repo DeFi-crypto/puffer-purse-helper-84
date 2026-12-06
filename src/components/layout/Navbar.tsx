@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Menu, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCheckout } from '@/hooks/use-checkout';
+import { RESERVE_CTA } from '@/lib/offer';
 import { PARTNER_URL } from '@/lib/site';
 
 const Navbar = () => {
@@ -85,7 +86,7 @@ const Navbar = () => {
             Partner With Us
           </a>
           <button type="button" onClick={startCheckout} disabled={isCheckingOut} className="btn-primary disabled:cursor-wait disabled:opacity-70">
-            {isCheckingOut ? 'Opening checkout…' : 'Pre-Order Now'}
+            {isCheckingOut ? 'Opening checkout…' : RESERVE_CTA}
           </button>
         </nav>
 
@@ -161,7 +162,7 @@ const Navbar = () => {
                   disabled={isCheckingOut}
                   className="btn-primary text-center mt-4 disabled:cursor-wait disabled:opacity-70"
                 >
-                  {isCheckingOut ? 'Opening checkout…' : 'Pre-Order Now'}
+                  {isCheckingOut ? 'Opening checkout…' : RESERVE_CTA}
                 </button>
               </nav>
             </div>

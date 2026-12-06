@@ -210,7 +210,7 @@ async function syncRefunds(sb: Any, key: string, affiliateId: string | null): Pr
   return { checked, refunds };
 }
 
-/** Saves every paid pre-order Stripe knows about that isn't in `orders` yet. Returns how many were added. */
+/** Saves every paid reservation (and earlier pre-order) Stripe knows about that isn't in `orders` yet. Returns how many were added. */
 async function importOrders(sb: Any, key: string): Promise<number> {
   const known = new Set<string>();
   for (let from = 0; from < 20000; from += 1000) {
@@ -262,6 +262,7 @@ async function importOrders(sb: Any, key: string): Promise<number> {
         p_promo_code: promoCode,
         p_livemode: s.livemode !== false,
         p_created: new Date(Number(s.created) * 1000).toISOString(),
+        p_kind: s.metadata?.offer === "reservation" || s.metadata?.kind === "reservation" ? "reservation" : "preorder",
       });
       if (saved.error) console.error("record_order failed for", s.id, saved.error.message);
       else if (!saved.data?.duplicate) imported++;
@@ -459,7 +460,7 @@ serve(async (req) => {
             email: aff.email,
             business_type: "individual",
             "capabilities[transfers][requested]": "true",
-            "business_profile[product_description]": "Creator partner of Minny Apparel: earns commission on referred pre-orders.",
+            "business_profile[product_description]": "Creator partner of Minny Apparel: paid for the reservations they refer.",
             "business_profile[url]": `https://minnyapparel.com/${aff.slug}`,
             "metadata[affiliate_id]": aff.id,
             "metadata[creator]": aff.slug,

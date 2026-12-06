@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check } from 'lucide-react';
 import { useCheckout } from '@/hooks/use-checkout';
-import { usePrice, useSale } from '@/hooks/use-price';
+import { RESERVE_CTA, RESERVE_SUBLINE } from '@/lib/offer';
 import HeroSignup from '@/components/HeroSignup';
 
 const STEPS = ['Unclip', 'Unfold', 'Zip up'];
@@ -30,8 +30,6 @@ const Hero = () => {
     () => typeof window !== 'undefined' && window.matchMedia(DESKTOP_QUERY).matches
   );
   const { isCheckingOut, startCheckout } = useCheckout();
-  const price = usePrice();
-  const sale = useSale();
 
   useEffect(() => {
     const mql = window.matchMedia(DESKTOP_QUERY);
@@ -172,8 +170,8 @@ const Hero = () => {
               </div>
 
               <h1 className="font-display text-white leading-[1.06] text-[1.9rem] sm:text-4xl xl:text-5xl mb-2.5 sm:mb-4">
-                <span className="block xl:whitespace-nowrap">Stay warm on the way.</span>
-                Stay <span className="text-primary">cute</span> all night.
+                <span className="block xl:whitespace-nowrap">Stay warm on the way,</span>
+                Stay <span className="text-primary">cute</span> all night.<sup className="font-sans font-normal text-[0.4em] align-super ml-0.5 text-white/70">™</sup>
               </h1>
 
               <p className="text-white/80 text-[14px] sm:text-base xl:text-lg max-w-lg mb-4 sm:mb-5">
@@ -195,17 +193,6 @@ const Hero = () => {
                 ))}
               </ul>
 
-              {sale && (
-                <div className="mb-2.5 sm:mb-3 flex flex-wrap items-center gap-2 text-[13px] sm:text-sm">
-                  <span className="rounded-full bg-red-500 px-2.5 py-0.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-white shadow-[0_0_16px_rgba(239,68,68,0.45)]">
-                    {sale.percentOff}% off
-                  </span>
-                  <span className="text-white/50 line-through">{sale.compareAt}</span>
-                  <span className="font-semibold text-white">{price}</span>
-                  {sale.label && <span className="text-white/70">· {sale.label}</span>}
-                </div>
-              )}
-
               <div className="flex flex-row flex-wrap gap-2 sm:gap-3">
                 <button
                   type="button"
@@ -213,7 +200,7 @@ const Hero = () => {
                   disabled={isCheckingOut}
                   className="inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full bg-primary text-black font-semibold px-4 sm:px-8 h-11 sm:h-14 text-[14px] sm:text-base hover:bg-primary/90 transition-colors shadow-[0_0_28px_rgba(51,242,160,0.35)] disabled:cursor-wait disabled:opacity-70"
                 >
-                  {isCheckingOut ? 'Opening secure checkout…' : `Pre-Order — ${price}`}
+                  {isCheckingOut ? 'Opening secure checkout…' : RESERVE_CTA}
                   {!isCheckingOut && <ArrowRight className="h-4 w-4 sm:h-5 sm:w-5" />}
                 </button>
                 <a
@@ -223,13 +210,15 @@ const Hero = () => {
                   Why it's warm
                 </a>
               </div>
+              <p className="mt-2 text-[13px] sm:text-sm font-medium text-primary">{RESERVE_SUBLINE}</p>
+              <p className="mt-0.5 text-[12px] sm:text-[13px] text-white/60">Less than a coffee. Fully refundable.</p>
               <HeroSignup />
               <p className="mt-3 text-[12px] sm:text-[13px] text-white/55">
-                By clicking Pre-Order, you agree to our{' '}
+                By reserving, you agree to our{' '}
                 <Link to="/terms" className="text-primary underline underline-offset-2 hover:text-primary/80">
                   Terms &amp; Conditions
                 </Link>.
-                <span className="hidden sm:inline"> Free US shipping · Full refund any time before it ships · Secure checkout by Stripe</span>
+                <span className="hidden sm:inline"> Your $5 holds your spot and your $20 launch discount · Secure checkout by Stripe</span>
               </p>
             </div>
 

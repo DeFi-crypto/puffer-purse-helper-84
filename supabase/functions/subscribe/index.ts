@@ -3,15 +3,14 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 
 // Website signups (newsletter forms and the exit popup).
 //
-// Every subscriber gets their own one-time discount code, named after them (EMILY10). It is a real
-// Stripe promotion code limited to one redemption, stored on their subscribers row, and emailed in the
-// welcome email. Asking again (same email) re-sends the same code, never a second one. When EMILY10 is
-// taken by another Emily who hasn't used it yet, the next one gets EMILY10OFF, 10OFFEMILY and so on.
+// A signup joins the launch list and gets one welcome email pointing at the $5 reservation. There are no
+// discount codes any more: the only offer is the reservation ($5 now, $20 off at the Kickstarter launch),
+// and its checkout takes no codes. Codes handed out earlier stay on their subscribers rows, unused.
 //
-// The email is the live `welcome` / `exit_popup` template from the Mailer dashboard when it contains
-// {{DISCOUNT_CODE}}; otherwise the built-in design below is used, so the code is always delivered.
-// Tags filled in here: {{DISCOUNT_CODE}} {{DISCOUNT_PERCENT}} {{first_name}} {{first_name|there}}
-// {{email}} {{UNSUBSCRIBE_URL}}.
+// The email is the live `welcome` / `exit_popup` template from the Mailer dashboard, unless that template
+// still shows a discount code ({{DISCOUNT_CODE}} / {{DISCOUNT_PERCENT}}) or talks about pre-orders: then
+// the built-in design below is used, so nobody is promised a code that no longer works.
+// Tags filled in here: {{first_name}} {{first_name|there}} {{email}} {{UNSUBSCRIBE_URL}}.
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -20,15 +19,7 @@ const corsHeaders = {
 
 const FROM = 'Minny <hello@minnyapparel.com>';
 const FN_BASE = 'https://tfuuelkswultbitktyhb.supabase.co/functions/v1';
-const SHOP_URL = 'https://minnyapparel.com/pre-order';
-
-const DISCOUNT_PERCENT = 10;
-// One shared Stripe coupon (the 10% rule); each subscriber gets their own promotion code on top of it.
-const WELCOME_COUPON_ID = `minny-welcome-${DISCOUNT_PERCENT}`;
-// Shared code used only if Stripe can't be reached, so the email never goes out without a working code.
-const FALLBACK_CODE = 'MINNY10';
-// Pinned so request/response shapes don't change with the account's default API version.
-const STRIPE_VERSION = '2024-06-20';
+const SHOP_URL = 'https://minnyapparel.com/';
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -52,114 +43,9 @@ function unsubUrl(email: string, token: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Personal discount codes
-// ---------------------------------------------------------------------------
-async function stripe(key: string, method: 'GET' | 'POST', path: string, params?: URLSearchParams) {
-  const res = await fetch(`https://api.stripe.com/v1/${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${key}`,
-      'Stripe-Version': STRIPE_VERSION,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: method === 'POST' ? (params ?? new URLSearchParams()).toString() : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
-  return { ok: res.ok, status: res.status, data };
-}
-
-async function ensureCoupon(key: string): Promise<boolean> {
-  const found = await stripe(key, 'GET', `coupons/${WELCOME_COUPON_ID}`);
-  if (found.ok) return true;
-  const made = await stripe(key, 'POST', 'coupons', new URLSearchParams({
-    id: WELCOME_COUPON_ID,
-    percent_off: String(DISCOUNT_PERCENT),
-    duration: 'once',
-    name: `Welcome ${DISCOUNT_PERCENT}% (personal codes)`,
-    'metadata[source]': 'minny-welcome',
-  }));
-  // Two signups at once can both try to create it; "already exists" is success.
-  return made.ok || made.data?.error?.code === 'resource_already_exists';
-}
-
-/** "Émilie-Rose" -> "EMILIEROSE". Letters only, so the code is easy to type. */
-function lettersOnly(value: string): string {
-  return value.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z]/g, '');
-}
-
-/** Letters and digits only, for the part of an email address before the @. */
-function lettersAndDigits(value: string): string {
-  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-}
-
-/**
- * The codes to try for this person, in order. No random characters: every one reads as their name.
- * For Emily Smith <emily.smith172@gmail.com>:
- *   EMILY10, EMILY10OFF, 10OFFEMILY, EMILYOFF10, 10EMILYOFF, EMILY10PERCENT, EMILY10PERCENTOFF, EMILYTENOFF,
- *   then the same shapes with the full name (EMILYSMITH10, 10OFFEMILYSMITH ...), taken from what they typed
- *   or from the letters of their email address (digits dropped: emily.smith172 -> EMILYSMITH),
- *   and only as a last resort the email name with its digits (EMILYSMITH17210).
- * Stripe only requires a code to be unique among ACTIVE codes, and a one-time code switches off when it is
- * used. So once an earlier Emily has spent EMILY10, the next Emily gets EMILY10 again.
- */
-function codeCandidates(firstName: string, lastName: string, email: string): string[] {
-  const n = DISCOUNT_PERCENT;
-  const localPart = email.split('@')[0];
-  const emailLetters = lettersOnly(localPart).slice(0, 20);
-  const emailWithDigits = lettersAndDigits(localPart).slice(0, 24);
-  const emailFirstWord = lettersOnly(localPart.split(/[^A-Za-zÀ-ɏ]/)[0] ?? '').slice(0, 14);
-
-  const first = lettersOnly(firstName.trim().split(/\s+/)[0] ?? '').slice(0, 14);
-  const last = lettersOnly(lastName.trim()).slice(0, 14);
-  const name = first.length >= 2 ? first : emailFirstWord.length >= 2 ? emailFirstWord : 'MINNY';
-  const fullName = first.length >= 2 && last.length >= 2 ? `${first}${last}` : '';
-
-  // The shapes a code can take around a name.
-  const shapes = (x: string) => [`${x}${n}`, `${x}${n}OFF`, `${n}OFF${x}`, `${x}OFF${n}`, `${n}${x}OFF`];
-
-  const list = [
-    ...shapes(name),
-    `${name}${n}PERCENT`,
-    `${name}${n}PERCENTOFF`,
-    n === 10 ? `${name}TENOFF` : '',
-    ...(fullName ? shapes(fullName) : []),
-    ...(emailLetters.length >= 2 ? shapes(emailLetters) : []),
-    ...(emailWithDigits.length >= 2 ? shapes(emailWithDigits) : []),
-  ];
-  return [...new Set(list.filter(Boolean))];
-}
-
-/**
- * Creates this subscriber's own one-time code in Stripe, using the first name in codeCandidates() that isn't
- * taken by another active code. Returns null if Stripe can't be reached, refuses for another reason, or every
- * candidate is taken (the caller then falls back to the shared code).
- */
-async function createPersonalCode(stripeKey: string, firstName: string, lastName: string, email: string): Promise<string | null> {
-  if (!(await ensureCoupon(stripeKey))) return null;
-  for (const code of codeCandidates(firstName, lastName, email)) {
-    const made = await stripe(stripeKey, 'POST', 'promotion_codes', new URLSearchParams({
-      coupon: WELCOME_COUPON_ID,
-      code,
-      max_redemptions: '1',
-      'metadata[source]': 'welcome',
-      'metadata[email]': email,
-    }));
-    if (made.ok) return String(made.data.code ?? code);
-    const err = made.data?.error;
-    const taken = err?.code === 'resource_already_exists' || /already exists|already in use/i.test(String(err?.message ?? ''));
-    if (!taken) {
-      console.error('Stripe refused the promotion code:', err?.message ?? made.status);
-      return null;
-    }
-  }
-  console.error('Every code name for this subscriber is taken; using the shared code.');
-  return null;
-}
-
-// ---------------------------------------------------------------------------
 // Email
 // ---------------------------------------------------------------------------
-type Vars = { code: string; firstName: string; email: string; unsub: string };
+type Vars = { firstName: string; email: string; unsub: string };
 
 // {{ name }} or {{ name | fallback }}: the same tag syntax the Mailer dashboard uses.
 const TAG = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\|([^{}]*))?\}\}/g;
@@ -168,10 +54,6 @@ function fillTags(text: string, vars: Vars, asHtml: boolean): string {
   const esc = (value: string) => (asHtml ? escapeHtml(value) : value);
   return text.replace(TAG, (match: string, name: string, fallback?: string) => {
     switch (name) {
-      case 'DISCOUNT_CODE':
-        return esc(vars.code);
-      case 'DISCOUNT_PERCENT':
-        return String(DISCOUNT_PERCENT);
       case 'first_name':
       case 'FIRST_NAME':
         return vars.firstName ? esc(vars.firstName) : (fallback ?? '').trim();
@@ -185,27 +67,34 @@ function fillTags(text: string, vars: Vars, asHtml: boolean): string {
   });
 }
 
-const DEFAULT_SUBJECT = "Here's your discount code";
+/** A dashboard template written for the old offer (a discount code, or a pre-order) is not sent. */
+function fitsReservationOffer(template: { subject: string | null; html: string | null } | null): boolean {
+  if (!template?.html) return false;
+  const text = `${template.subject ?? ''} ${template.html}`;
+  return !/\{\{\s*DISCOUNT_(CODE|PERCENT)/.test(text) && !/pre-?order/i.test(text);
+}
+
+const DEFAULT_SUBJECT = "You're on the Minny launch list";
 
 // Brand: green #33f2a0, black #0a0a0a. Tables + inline styles for email clients.
 const DEFAULT_HTML = `
 <div style="background:#0a0a0a;padding:32px 12px;font-family:Helvetica,Arial,sans-serif">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" width="100%" style="max-width:560px;margin:0 auto;background:#101410;border-radius:16px">
     <tr><td style="padding:34px 34px 6px">
-      <div style="color:#33f2a0;font-weight:800;font-size:13px;letter-spacing:.16em;text-transform:uppercase">MINNY &middot; {{DISCOUNT_PERCENT}}% OFF</div>
-      <h1 style="color:#ffffff;font-size:30px;line-height:1.15;margin:14px 0 0">Here's your discount code.</h1>
+      <div style="color:#33f2a0;font-weight:800;font-size:13px;letter-spacing:.16em;text-transform:uppercase">MINNY &middot; LAUNCH LIST</div>
+      <h1 style="color:#ffffff;font-size:30px;line-height:1.15;margin:14px 0 0">You're on the list.</h1>
     </td></tr>
     <tr><td style="padding:14px 34px 4px;color:#d9ded9;font-size:15px;line-height:1.65">
-      Hey {{first_name|there}}, thanks for subscribing. This code is yours: it takes {{DISCOUNT_PERCENT}}% off your Minny pre-order and works once.
+      Hey {{first_name|there}}, thanks for signing up. We'll email you when Minny launches on Kickstarter.
     </td></tr>
     <tr><td style="padding:22px 34px 6px">
-      <div style="padding:18px;text-align:center;border:2px dashed #33f2a0;border-radius:12px;color:#33f2a0;font-family:'Courier New',monospace;font-size:26px;font-weight:800;letter-spacing:.12em">{{DISCOUNT_CODE}}</div>
+      <div style="padding:18px;text-align:center;border:2px dashed #33f2a0;border-radius:12px;color:#33f2a0;font-size:22px;font-weight:800">$5 now, $20 off later</div>
+    </td></tr>
+    <tr><td style="padding:14px 34px 0;color:#d9ded9;font-size:15px;line-height:1.65">
+      Want the launch discount? Reserve yours for $5 and save $20 when we launch on Kickstarter. Fully refundable.
     </td></tr>
     <tr><td align="center" style="padding:18px 34px 4px">
-      <a href="${SHOP_URL}" style="display:inline-block;background:#33f2a0;color:#0a0a0a;padding:13px 24px;border-radius:999px;font-weight:800;font-size:14px;text-decoration:none">Use my {{DISCOUNT_PERCENT}}% off</a>
-    </td></tr>
-    <tr><td style="padding:14px 34px 0;color:#9aa39c;font-size:13px;line-height:1.6;text-align:center">
-      Enter the code on the checkout page. You'll also get first looks at new drops and early access. No spam.
+      <a href="${SHOP_URL}" style="display:inline-block;background:#33f2a0;color:#0a0a0a;padding:13px 24px;border-radius:999px;font-weight:800;font-size:14px;text-decoration:none">Reserve Mine - $5</a>
     </td></tr>
     <tr><td style="padding:24px 34px 34px;text-align:center">
       <div style="border-top:1px solid #2a2f2b;padding-top:18px;color:#646b65;font-size:11px">Minny &middot; minnyapparel.com</div>
@@ -281,27 +170,11 @@ serve(async (req) => {
       }
     }
 
-    // One code per person: reuse theirs if they already have one.
-    let code = row?.discount_code ?? null;
-    let createdNow = false;
-    if (!code) {
-      const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
-      const made = stripeKey ? await createPersonalCode(stripeKey, firstName || row?.first_name || '', typedLast || row?.last_name || '', email) : null;
-      if (made) {
-        code = made;
-        createdNow = true;
-        if (row) {
-          const saved = await sb.from('subscribers').update({ discount_code: made }).eq('id', row.id);
-          if (saved.error) console.error('Could not save the discount code:', saved.error.message);
-        }
-      }
-    }
-
-    // New subscribers always get the email. Someone already on the list gets it when they had no code yet,
-    // or when they ask through the exit popup (which promises a code).
-    if (!alreadySubscribed || createdNow || signupSource === 'exit_popup') {
+    // New subscribers always get the welcome email. Someone already on the list gets it again only when they
+    // ask through the exit popup.
+    if (!alreadySubscribed || signupSource === 'exit_popup') {
       const unsub = unsubUrl(email, await unsubToken(email, Deno.env.get('ADMIN_API_KEY') ?? ''));
-      const vars: Vars = { code: code ?? FALLBACK_CODE, firstName: firstName || row?.first_name || '', email, unsub };
+      const vars: Vars = { firstName: firstName || row?.first_name || '', email, unsub };
 
       const templateKey = signupSource === 'exit_popup' ? 'exit_popup' : 'welcome';
       let template: { subject: string | null; html: string | null } | null = null;
@@ -311,8 +184,7 @@ serve(async (req) => {
       } catch (_error) {
         template = null;
       }
-      // A dashboard template is only used if it actually shows the code.
-      const custom = template?.html && template.html.includes('{{DISCOUNT_CODE}}') ? template : null;
+      const custom = fitsReservationOffer(template) ? template : null;
 
       const subject = fillTags(custom?.subject || DEFAULT_SUBJECT, vars, false);
       const html = fillTags(custom?.html || DEFAULT_HTML, vars, true);
@@ -320,10 +192,7 @@ serve(async (req) => {
     }
 
     return json({
-      message: alreadySubscribed ? 'You are already subscribed! Check your email for your code.' : 'Successfully subscribed! Your code is on its way.',
-      // Shown on screen only to a brand-new subscriber. For an address already on the list the code goes to the inbox only,
-      // so typing someone else's email can't reveal their code.
-      ...(createdNow && code && !alreadySubscribed ? { code } : {}),
+      message: alreadySubscribed ? 'You are already on the list!' : "Successfully subscribed! You're on the launch list.",
     });
   } catch (error) {
     console.error('Unexpected error:', error);

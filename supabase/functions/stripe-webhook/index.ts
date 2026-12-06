@@ -55,29 +55,44 @@ function footer(unsub) {
     <div style="margin-top:10px"><a href="${unsub}" style="color:#646b65;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:11px;text-decoration:underline">Unsubscribe</a></div>
   </div>`;
 }
+// The built-in $5 reservation confirmation. Sent when the Mailer's "vip" template is missing or is still
+// the old full-price pre-order email (see isReservationTemplate).
+const RESERVATION_SUBJECT = "You're on the list: $5 received, $20 off at launch";
 function vipHtml(unsub) {
   return `
   <div style="background:#0B0C0B;padding:32px 0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif">
     <div style="max-width:560px;margin:0 auto;background:#101410;border-radius:16px;overflow:hidden">
       <div style="padding:34px 34px 8px">
-        <div style="color:#C6FF3D;font-weight:800;font-size:13px;letter-spacing:.16em;text-transform:uppercase">MINNY &middot; PRE-ORDER</div>
-        <h1 style="color:#fff;font-size:30px;line-height:1.1;letter-spacing:-.02em;margin:14px 0 0">Your pre-order is in.</h1>
+        <div style="color:#C6FF3D;font-weight:800;font-size:13px;letter-spacing:.16em;text-transform:uppercase">MINNY &middot; RESERVATION</div>
+        <h1 style="color:#fff;font-size:30px;line-height:1.1;letter-spacing:-.02em;margin:14px 0 0">Your spot is saved.</h1>
       </div>
       <div style="padding:14px 34px 4px;color:#9AA39C;font-size:15px;line-height:1.65">
-        Thank you &mdash; your Minny is reserved from our first production run. We'll email you as it moves through production, and again with tracking the moment it ships.
+        Thank you. We received your $5 reservation. It holds your spot and your $20 launch discount on Minny.
       </div>
       <div style="padding:18px 34px 4px">
         <div style="background:#C6FF3D;border-radius:14px;padding:18px 22px;text-align:center">
-          <div style="color:#0B0C0B;font-weight:800;font-size:18px">We'll ship your order soon.</div>
+          <div style="color:#0B0C0B;font-weight:800;font-size:18px">$20 off when we launch on Kickstarter</div>
+          <div style="color:#0B0C0B;font-size:13px;margin-top:4px;opacity:.75">You'll get the email first, with your link, the moment it goes live.</div>
         </div>
+      </div>
+      <div style="padding:14px 34px 4px;color:#9AA39C;font-size:15px;line-height:1.65">
+        Your $5 is fully refundable. To get it back, reply to this email or write to
+        <a href="mailto:contact@minnyapparel.com" style="color:#C6FF3D">contact@minnyapparel.com</a> from the address you paid with.
       </div>
       ${videoCard()}
       <div style="padding:14px 34px 4px;color:#9AA39C;font-size:15px;line-height:1.65">
         While you wait, follow along &mdash; we post the good stuff daily.
       </div>
+      <div style="padding:8px 34px 0;color:#646b65;font-size:11px;text-align:center">Reservation terms: minnyapparel.com/terms</div>
       ${footer(unsub)}
     </div>
   </div>`;
+}
+/** False for the old full-price pre-order email, so a $5 reserver is never told "your pre-order is in". */
+function isReservationTemplate(tpl) {
+  if (!tpl || !tpl.html) return false;
+  const text = `${tpl.subject ?? ''} ${tpl.html}`;
+  return !/pre-?order/i.test(text);
 }
 // Verify a Stripe webhook signature using Web Crypto (no Stripe SDK).
 async function verifyStripeSignature(payload, sigHeader, secret) {
@@ -196,12 +211,36 @@ async function recordOrder(session) {
       p_promo_id: promoId,
       p_promo_code: promoCode,
       p_livemode: session.livemode !== false,
-      p_created: new Date((session.created ?? Math.floor(Date.now() / 1000)) * 1000).toISOString()
+      p_created: new Date((session.created ?? Math.floor(Date.now() / 1000)) * 1000).toISOString(),
+      // A $5 reservation (create-checkout sets metadata.offer) or an earlier full-price pre-order.
+      p_kind: session.metadata?.offer === 'reservation' || session.metadata?.kind === 'reservation' ? 'reservation' : 'preorder'
     });
     if (error) console.error('record_order failed for', session.id, error.message);
     else console.log('Order recorded:', JSON.stringify(data));
   } catch (e) {
     console.error('Could not record the order for', session?.id, e);
+  }
+}
+/**
+ * A refund made in Stripe (the `charge.refunded` event): saves how much has been refunded on the order
+ * and reverses the creator's unpaid amount for it (the apply_order_refund database function). The Mailer's
+ * Reservations page counts refunds from this. Never throws, so Stripe does not re-send the event.
+ */
+async function recordRefund(charge) {
+  try {
+    const intent = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id;
+    if (!intent) return;
+    const supabaseAdmin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+    const { data: order } = await supabaseAdmin.from('orders').select('id').eq('stripe_payment_intent', intent).maybeSingle();
+    if (!order) return;
+    const { error } = await supabaseAdmin.rpc('apply_order_refund', {
+      p_order: order.id,
+      p_refunded: Number(charge.amount_refunded ?? 0)
+    });
+    if (error) console.error('apply_order_refund failed for', intent, error.message);
+    else console.log('Refund recorded for order', order.id);
+  } catch (e) {
+    console.error('Could not record a refund:', e);
   }
 }
 serve(async (req)=>{
@@ -257,8 +296,9 @@ serve(async (req)=>{
           const secret = Deno.env.get('ADMIN_API_KEY') ?? '';
           const link = unsubUrl(email, await unsubToken(email, secret));
           const tpl = await getTemplate(supabaseAdmin, 'vip');
-          const subject = tpl && tpl.subject || "Your Minny pre-order is in 🎉";
-          const html = tpl && tpl.html ? String(tpl.html).split('{{UNSUBSCRIBE_URL}}').join(link) : vipHtml(link);
+          const custom = isReservationTemplate(tpl) ? tpl : null;
+          const subject = custom && custom.subject || RESERVATION_SUBJECT;
+          const html = custom ? String(custom.html).split('{{UNSUBSCRIBE_URL}}').join(link) : vipHtml(link);
           await sendEmail(email, subject, html, link);
           const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
           const customerId = typeof session.customer === 'string' ? session.customer : session.customer?.id;
@@ -270,7 +310,7 @@ serve(async (req)=>{
                   Authorization: `Bearer ${stripeKey}`,
                   'Content-Type': 'application/x-www-form-urlencoded'
                 },
-                body: 'metadata[vip_preorder]=true&metadata[brand]=MinnyApparel'
+                body: 'metadata[vip_preorder]=true&metadata[reservation]=true&metadata[brand]=MinnyApparel'
               });
             } catch (tagErr) {
               console.warn('Could not tag Stripe customer as VIP:', tagErr);
@@ -282,6 +322,8 @@ serve(async (req)=>{
         // After the customer's email: nothing in here can fail the webhook or delay the confirmation.
         await recordOrder(session);
       }
+    } else if (event.type === 'charge.refunded') {
+      await recordRefund(event.data.object);
     }
     return new Response(JSON.stringify({
       received: true

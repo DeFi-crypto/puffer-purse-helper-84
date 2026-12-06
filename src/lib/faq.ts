@@ -17,8 +17,16 @@ export const FAQ_ITEMS = [
     answer: "Machine wash on gentle with cold water, then air dry."
   },
   {
-    question: "When will my pre-order ship?",
-    answer: "Pre-orders are for our first production run. We'll email you the moment yours ships — there's no fixed ship date yet, and you can read the full terms before checking out."
+    question: "What is the $5 reservation?",
+    answer: "It holds your spot and locks in $20 off Minny when we launch on Kickstarter. Minny is expected to retail for about $130. You pay $5 now and nothing else until launch, when we email you first with your discounted link."
+  },
+  {
+    question: "Is the $5 refundable?",
+    answer: "Yes. Fully refundable. Your $5 holds your spot and your $20 launch discount. To get it back, email contact@minnyapparel.com from the address you paid with."
+  },
+  {
+    question: "When does Minny launch and ship?",
+    answer: "We're launching on Kickstarter, and people with a reservation get the email first. There's no fixed launch or ship date yet; we'll share both by email as soon as they're set."
   },
   {
     question: "Do you ship internationally?",

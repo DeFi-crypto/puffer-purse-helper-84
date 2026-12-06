@@ -9,7 +9,7 @@ const FACTS: [string, React.ReactNode][] = [
   ['Product', 'Minny, a convertible purse-to-puffer jacket'],
   ['Based in', 'Minneapolis, Minnesota'],
   ['Origin', 'University of Minnesota startup'],
-  ['Status', 'Patent pending. Taking pre-orders for the first production run'],
+  ['Status', 'Patent pending. Taking $5 reservations ahead of a Kickstarter launch'],
   ['Ships to', 'United States'],
 ];
 
@@ -55,8 +55,8 @@ const About = () => {
         <h2 className="font-display text-2xl sm:text-3xl mb-3">Where we are</h2>
         <div className="space-y-4 text-foreground/90 leading-relaxed">
           <p>
-            The design is patent pending. Minny was designed in Minneapolis and is available for pre-order now,
-            with orders filled from our first production run. We ship within the United States.
+            The design is patent pending. Minny was designed in Minneapolis and is launching on Kickstarter.
+            You can reserve one now for $5, fully refundable, and save $20 at launch. We ship within the United States.
           </p>
         </div>
       </section>

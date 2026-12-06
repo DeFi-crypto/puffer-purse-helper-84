@@ -81,14 +81,14 @@ export const PAGES: PageMeta[] = [
     : []),
   {
     path: '/terms',
-    title: 'Pre-Order Terms | Minny Apparel',
-    description: 'Terms for pre-ordering the Minny convertible purse-to-puffer jacket from Minny Apparel.',
+    title: 'Reservation Terms | Minny Apparel',
+    description: 'Terms for the refundable $5 reservation on the Minny convertible purse-to-puffer jacket from Minny Apparel.',
     index: true,
   },
   {
     path: '/pre-order/success',
-    title: 'Pre-Order Confirmed | Minny Apparel',
-    description: 'Your Minny pre-order is confirmed.',
+    title: 'Reservation Confirmed | Minny Apparel',
+    description: 'Your Minny reservation is confirmed.',
     index: false,
   },
   {

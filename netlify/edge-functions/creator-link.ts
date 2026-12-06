@@ -4,7 +4,7 @@
 // can't be pages built into the site. This runs on every one-word path, asks Supabase whether that
 // word is an active creator's link name and, if so, sends the visitor to the homepage with
 // ?ref=<creator> and a 30-day cookie. The site remembers the creator (src/lib/creator-ref.ts) and
-// passes it to checkout, where the creator gets credit for the pre-order.
+// passes it to checkout, where the creator gets credit for the $5 reservation.
 // Anything that isn't a creator falls through to the normal page or the real 404, and if anything
 // here fails the request carries on as if this function didn't exist.
 

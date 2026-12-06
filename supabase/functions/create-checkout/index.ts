@@ -6,38 +6,21 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// Fallback only. The live price is the store_settings row, edited in the Mailer (Settings → Store).
-const DEFAULT_PRICE_CENTS = 13999; // $139.99
+// The Haven reservation: a refundable $5 that holds a spot and $20 off at the Kickstarter launch.
+// Fixed here on purpose. The full-price pre-order is gone, so the Mailer's store price is not read.
+// The site shows the same numbers from src/lib/offer.ts: change both together.
+const RESERVATION_CENTS = 500; // $5
+const LAUNCH_DISCOUNT_CENTS = 2000; // $20 off at launch
 
 // Test hook: lets a local run point at a fake Stripe. Never set in production.
 const STRIPE_API = Deno.env.get('STRIPE_API_BASE') || 'https://api.stripe.com';
-
-/** The price set in the Mailer, or the fallback if it can't be read. Checkout must never fail on this. */
-async function currentPriceCents(): Promise<number> {
-  try {
-    const url = Deno.env.get('SUPABASE_URL');
-    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    if (!url || !key) return DEFAULT_PRICE_CENTS;
-    const res = await fetch(`${url}/rest/v1/store_settings?id=eq.1&select=price_cents`, {
-      headers: { apikey: key, Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(2500),
-    });
-    if (!res.ok) return DEFAULT_PRICE_CENTS;
-    const rows = await res.json();
-    const cents = Number(rows?.[0]?.price_cents);
-    return Number.isInteger(cents) && cents >= 100 && cents <= 1000000 ? cents : DEFAULT_PRICE_CENTS;
-  } catch (error) {
-    console.error('Could not read store_settings, using the default price:', error);
-    return DEFAULT_PRICE_CENTS;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Creator program (Mailer → Creators)
 // ---------------------------------------------------------------------------
 // A customer who arrived through minnyapparel.com/<creator> sends that creator's link name as `ref`.
 // The creator is written into the session's metadata, and stripe-webhook credits them when it's paid.
-type Creator = { id: string; slug: string; code: string; promo_id: string | null };
+type Creator = { id: string; slug: string; code: string };
 type CreatorContext = {
   /** The active creator `ref` points at, if any. */
   creator: Creator | null;
@@ -63,7 +46,7 @@ async function creatorContext(ref: string | null): Promise<CreatorContext> {
     const a = data?.affiliate;
     const creator: Creator | null =
       a && typeof a.id === 'string' && typeof a.slug === 'string'
-        ? { id: a.id, slug: a.slug, code: String(a.code ?? ''), promo_id: typeof a.promo_id === 'string' && a.promo_id ? a.promo_id : null }
+        ? { id: a.id, slug: a.slug, code: String(a.code ?? '') }
         : null;
     return { creator, codeField: data?.code_field === true };
   } catch (error) {
@@ -72,9 +55,9 @@ async function creatorContext(ref: string | null): Promise<CreatorContext> {
   }
 }
 
-const PRODUCT_NAME = 'Minny — Convertible Puffer Purse (Pre-Order)';
+const PRODUCT_NAME = 'Minny Reservation — $20 off at launch';
 const PRODUCT_DESC =
-  'Pre-order from our first production run. Ships when production is complete — no fixed ship date. ' +
+  'Refundable $5 reservation. Holds your spot and $20 off the Minny convertible puffer purse when we launch on Kickstarter. ' +
   'Full terms: https://minnyapparel.com/terms';
 
 function json(body: unknown, status = 200) {
@@ -116,51 +99,43 @@ serve(async (req) => {
     const rawRef = typeof body?.ref === 'string' ? body.ref.trim() : '';
     const ref = /^[A-Za-z0-9][A-Za-z0-9_-]{1,29}$/.test(rawRef) ? rawRef : null;
 
-    const [PRICE_CENTS, { creator, codeField }] = await Promise.all([currentPriceCents(), creatorContext(ref)]);
+    const { creator, codeField } = await creatorContext(ref);
 
     const base = new URLSearchParams();
     base.set('mode', 'payment');
     base.set('line_items[0][price_data][currency]', 'usd');
-    base.set('line_items[0][price_data][unit_amount]', String(PRICE_CENTS));
+    base.set('line_items[0][price_data][unit_amount]', String(RESERVATION_CENTS));
     base.set('line_items[0][price_data][product_data][name]', PRODUCT_NAME);
     base.set('line_items[0][price_data][product_data][description]', PRODUCT_DESC);
     base.set('line_items[0][quantity]', '1');
-    base.set('billing_address_collection', 'required');
-    base.set('shipping_address_collection[allowed_countries][0]', 'US');
+    // Nothing ships for a reservation: no shipping address or phone number, just the card and an email.
     base.set('customer_creation', 'always');
-    base.set('phone_number_collection[enabled]', 'true');
     base.set('success_url', `${origin}/pre-order/success?session_id={CHECKOUT_SESSION_ID}`);
     base.set('cancel_url', `${origin}/`);
-    base.set('metadata[type]', 'vip_preorder'); // keep: the webhook keys off this value
+    base.set('metadata[type]', 'vip_preorder'); // keep: the webhook and the Mailer key off this value
+    base.set('metadata[offer]', 'reservation'); // tells a $5 reservation apart from the old full-price pre-orders
     base.set('metadata[brand]', 'MinnyApparel');
-    base.set('metadata[price_cents]', String(PRICE_CENTS));
+    base.set('metadata[price_cents]', String(RESERVATION_CENTS));
+    base.set('metadata[launch_discount_cents]', String(LAUNCH_DISCOUNT_CENTS));
     base.set('metadata[accepted_terms_on_site]', 'true');
     base.set('custom_text[submit][message]',
-      'Pre-order: ships when production is complete. No fixed ship date.');
+      'Fully refundable. Your $5 holds your spot and your $20 launch discount.');
     if (creator) {
       // stripe-webhook reads these to credit the creator. Plain metadata: nothing changes for the customer.
       base.set('metadata[affiliate_id]', creator.id);
       base.set('metadata[affiliate_slug]', creator.slug);
     }
 
-    // The checkout as it has always been: any promotion code can be typed in.
+    // No promotion codes on a reservation: a discount on $5 makes no sense, and a code could make it free,
+    // which would put an unpaid name on the paid list.
     const plain = new URLSearchParams(base);
-    plain.set('allow_promotion_codes', 'true');
 
     // The same checkout with the creator extras on top.
     const full = new URLSearchParams(base);
-    if (creator?.promo_id) {
-      // This creator's customers get a discount: apply their code up front. Stripe doesn't allow a
-      // preset discount and the promotion-code box together, so there is no box on this checkout.
-      full.set('discounts[0][promotion_code]', creator.promo_id);
-    } else {
-      full.set('allow_promotion_codes', 'true');
-    }
     if (creator) {
       full.set('payment_intent_data[metadata][affiliate_slug]', creator.slug);
     } else if (codeField) {
-      // No creator link: let the customer type a creator's code. It gives no discount (discount codes go
-      // in Stripe's own promotion-code box); it only tells us who sent them.
+      // No creator link: let the customer type a creator's code. It only tells us who sent them.
       full.set('custom_fields[0][key]', 'creatorcode');
       full.set('custom_fields[0][label][type]', 'custom');
       full.set('custom_fields[0][label][custom]', 'Creator code');
