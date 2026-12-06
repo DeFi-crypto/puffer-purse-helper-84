@@ -20,7 +20,7 @@ const TTL_MS = 60_000; // how long one edge node remembers whether a word is a c
 // Words that are (or could become) real pages. Keep in sync with RESERVED_SLUGS in the Mailer's
 // src/lib/affiliates/types.ts, which stops creators from taking them in the first place.
 const RESERVED = new Set([
-  'about', 'founder', 'terms', 'terms-and-conditions', 'pre-order', 'preorder', 'unsubscribe', 'privacy', 'legal',
+  'about', 'founder', 'terms', 'terms-and-conditions', 'pre-order', 'preorder', 'reserve', 'reservation', 'reservations', 'unsubscribe', 'privacy', 'legal',
   'assets', 'media', 'fonts', 'lovable-uploads', 'static', 'public', 'images', 'img', 'css', 'js',
   'api', 'admin', 'login', 'logout', 'signin', 'signup', 'register', 'account', 'auth', 'dashboard', 'settings',
   'partner', 'partners', 'affiliate', 'affiliates', 'creator', 'creators', 'ambassador', 'ambassadors', 'ref', 'refer',
