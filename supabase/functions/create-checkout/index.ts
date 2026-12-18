@@ -26,22 +26,25 @@ type CreatorContext = {
   creator: Creator | null;
   /** Show the "Creator code" box on the Stripe page (true once the program has an active creator). */
   codeField: boolean;
+  /** true when the lookup itself failed (timeout, outage), so "no creator" is unknown rather than an answer. */
+  unknown?: boolean;
 };
 const NO_CREATOR: CreatorContext = { creator: null, codeField: false };
+const UNKNOWN: CreatorContext = { creator: null, codeField: false, unknown: true };
 
 /** Never throws and never holds checkout up for more than 2.5 seconds: a lookup problem means "no creator". */
 async function creatorContext(ref: string | null): Promise<CreatorContext> {
   try {
     const url = Deno.env.get('SUPABASE_URL');
     const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    if (!url || !key) return NO_CREATOR;
+    if (!url || !key) return UNKNOWN;
     const res = await fetch(`${url}/rest/v1/rpc/affiliate_checkout_context`, {
       method: 'POST',
       headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_ref: ref }),
       signal: AbortSignal.timeout(2500),
     });
-    if (!res.ok) return NO_CREATOR;
+    if (!res.ok) return UNKNOWN;
     const data = await res.json();
     const a = data?.affiliate;
     const creator: Creator | null =
@@ -51,7 +54,7 @@ async function creatorContext(ref: string | null): Promise<CreatorContext> {
     return { creator, codeField: data?.code_field === true };
   } catch (error) {
     console.error('Could not read the creator for this checkout:', error);
-    return NO_CREATOR;
+    return UNKNOWN;
   }
 }
 
@@ -99,7 +102,7 @@ serve(async (req) => {
     const rawRef = typeof body?.ref === 'string' ? body.ref.trim() : '';
     const ref = /^[A-Za-z0-9][A-Za-z0-9_-]{1,29}$/.test(rawRef) ? rawRef : null;
 
-    const { creator, codeField } = await creatorContext(ref);
+    const { creator, codeField, unknown } = await creatorContext(ref);
 
     const base = new URLSearchParams();
     base.set('mode', 'payment');
@@ -124,6 +127,10 @@ serve(async (req) => {
       // stripe-webhook reads these to credit the creator. Plain metadata: nothing changes for the customer.
       base.set('metadata[affiliate_id]', creator.id);
       base.set('metadata[affiliate_slug]', creator.slug);
+    } else if (ref && unknown) {
+      // The creator couldn't be looked up just now. Keep the link name as given, so stripe-webhook can
+      // look it up again when the reservation is paid and the creator still gets credit.
+      base.set('metadata[affiliate_ref]', ref);
     }
 
     // No promotion codes on a reservation: a discount on $5 makes no sense, and a code could make it free,

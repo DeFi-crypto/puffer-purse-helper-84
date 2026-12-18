@@ -177,6 +177,19 @@ async function stripeGet(key, path) {
  * because the customer's confirmation email has already gone out. Anything missed is picked up by
  * "Sync with Stripe" on the Mailer's Creators page.
  */
+/** A creator's id from their link name (or code), whatever their status: record_order decides what they earn. */
+async function findCreator(supabaseAdmin, ref) {
+  try {
+    const slug = ref.trim().toLowerCase();
+    const { data: bySlug, error } = await supabaseAdmin.from('affiliates').select('id').eq('slug', slug).maybeSingle();
+    if (error) return null;
+    if (bySlug?.id) return bySlug.id;
+    const { data: byCode } = await supabaseAdmin.from('affiliates').select('id').eq('code', ref.trim().toUpperCase()).maybeSingle();
+    return byCode?.id ?? null;
+  } catch  {
+    return null;
+  }
+}
 async function recordOrder(session) {
   try {
     if (session.payment_status === 'unpaid') return;
@@ -194,9 +207,17 @@ async function recordOrder(session) {
         console.warn('Could not read the promotion code for', session.id, e);
       }
     }
-    const typed = (session.custom_fields ?? []).find((f)=>f?.key === 'creatorcode')?.text?.value ?? null;
-    const linked = session.metadata?.affiliate_id;
+    let typed = (session.custom_fields ?? []).find((f)=>f?.key === 'creatorcode')?.text?.value ?? null;
+    let linked = session.metadata?.affiliate_id;
     const supabaseAdmin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+    // create-checkout couldn't look the creator up when the checkout started, so it kept the link name the
+    // customer arrived with (metadata.affiliate_ref). Look it up now so the creator still gets the credit.
+    const pendingRef = session.metadata?.affiliate_ref;
+    if (!linked && !typed && typeof pendingRef === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{1,29}$/.test(pendingRef)) {
+      const found = await findCreator(supabaseAdmin, pendingRef);
+      if (found) linked = found;
+      else typed = pendingRef; // record_order matches a link name or code there, as a last try
+    }
     const { data, error } = await supabaseAdmin.rpc('record_order', {
       p_session: session.id,
       p_payment_intent: typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? null,
